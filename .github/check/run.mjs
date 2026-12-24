@@ -111,6 +111,14 @@ const state = p => p.evaluate(() => ({ cur, mode, hash: location.hash, len: hist
   await p.click('#now'); await p.keyboard.type('// snapped with the keyboard\n');
   const n0 = await p.evaluate(() => file.slides.length); await p.keyboard.press('Control+s'); await wait(900);
   check(await p.evaluate(() => file.slides.length) === n0 + 1, 'laptop: Ctrl+S snaps');
+  await p.click('#now'); await p.keyboard.type('// not snapped\n'); await wait(200);
+  await p.click('#reel button:last-child'); await wait(900); await p.click('#bMain'); await wait(600);
+  await shot(p, 'laptop-ask');
+  await p.keyboard.press('Escape'); await wait(800);
+  const st2 = await state(p);
+  check(!(await p.isVisible('#ask')) && st2.cur === 1 && st2.hash === '#slide', 'laptop: Escape closes the question and its history step');
+  check(await p.evaluate(() => /not snapped/.test(file.text)), 'laptop: closing the question keeps the edits');
+  await p.click('#reel button:first-child'); await wait(600);
   await p.click('#bFiles'); await wait(600); await shot(p, 'laptop-files');
   const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 5000 }).catch(() => null), p.click('#bZip')]);
   if (dl) { const fs = await import('node:fs'); const path = await dl.path(); const z = fs.readFileSync(path); console.log('ZIP ' + z.toString('base64')); }
