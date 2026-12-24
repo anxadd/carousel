@@ -54,12 +54,17 @@ async function startScene() {
     a.addColorStop(0, '#ffffff'); a.addColorStop(.45, '#dcdcdc'); a.addColorStop(1, '#6c6c6c');
     g.fillStyle = a; g.fill(); g.save(); g.clip();
     for (let i = 0; i < w * h / 5200; i++) { g.fillStyle = rnd() > .4 ? 'rgba(0,0,0,.10)' : 'rgba(255,255,255,.13)'; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 1.4, 1 + rnd() * 1.4); }
-    g.restore(); g.lineWidth = 2; g.strokeStyle = '#ffffff'; g.globalAlpha = .55; g.stroke(); g.globalAlpha = 1; soft.dispose(); soft.needsUpdate = true;
+    g.restore();
+    /* sprocket holes: the lit wall shows through them */
+    const edge = innerWidth < 900 ? 15 : 20, hh = edge * .42, n = Math.round((w - 24) / (edge * 1.15)), gap = (w - 24) / n;
+    g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; g.beginPath();
+    for (let i = 0; i < n; i++) for (const y of [(edge - hh) / 2 + 1, h - (edge + hh) / 2 - 1]) g.rect(12 + gap * i + gap * .22, y, gap * .56, hh);
+    g.fill(); g.globalCompositeOperation = 'source-over'; soft.dispose(); soft.needsUpdate = true;
   }
   const pic = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: soft, transparent: true, toneMapped: false })); s.add(pic);
   const haloC = canvas(256, 256, g => { g.shadowColor = '#fff'; g.shadowBlur = 44; g.shadowOffsetX = 512; g.fillStyle = '#fff'; for (let i = 0; i < 2; i++) g.fillRect(56 - 512, 56, 144, 144); });
   const halo = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: tex(haloC), transparent: true, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false })); s.add(halo);
-  const TONES = { blue: ['#1b44a6', '#3f78ff'], rust: ['#8c3513', '#ff7a3a'], coal: ['#24262a', '#aab4c8'] };
+  const TONES = { blue: ['#070a14', '#3f78ff'], rust: ['#120805', '#ff7a3a'], coal: ['#0a0b0d', '#aab4c8'] };
   const glow = [0, 1].map(() => { const l = new T.PointLight('#fff', 0, 9, 1.4); s.add(l); return l; });
   const beam = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, toneMapped: false })); s.add(beam);
   const speck = tex(canvas(32, 32, g => { const a = g.createRadialGradient(16, 16, 0, 16, 16, 16); a.addColorStop(0, '#fff'); a.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = a; g.fillRect(0, 0, 32, 32); }));
@@ -196,10 +201,10 @@ async function startScene() {
     shown.lerp(col, f); shownG.lerp(gl, f);
     const pose = [a.rot, a.lift, a.drop, st.n, st.cur, P.scale.x, P.position.y].join();
     if (pose !== posed) { posed = pose; tray.rotation.y = a.rot; place(); r.shadowMap.needsUpdate = true; }
-    pic.material.color.copy(shown); pic.material.opacity = .86 * a.L;
+    pic.material.color.copy(shown); pic.material.opacity = .95 * a.L;
     glow.forEach(l => { l.color.copy(shownG); l.intensity = 1.25 * a.L; });
-    halo.material.color.copy(shownG); halo.material.opacity = .2 * a.L; dust.material.color.copy(shownG); dust.material.opacity = .5 * a.L; bulb.material.color.setRGB(1, .35 + .3 * a.L, .1 + .25 * a.L);
-    beam.material.color.copy(shownG); beam.material.opacity = .07 * a.L;
+    halo.material.color.copy(shownG); halo.material.opacity = .62 * a.L; dust.material.color.copy(shownG); dust.material.opacity = .5 * a.L; bulb.material.color.setRGB(1, .35 + .3 * a.L, .1 + .25 * a.L);
+    beam.material.color.copy(shownG); beam.material.opacity = .045 * a.L;
     r.render(s, cam);
     const off = Math.abs(shown.r - col.r) + Math.abs(shown.g - col.g) + Math.abs(shown.b - col.b) > .004;
     if (a.rot !== b.rot || a.L !== b.L || a.lift !== lift || a.drop || off) wake(); else last = 0;

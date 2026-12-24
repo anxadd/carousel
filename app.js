@@ -115,21 +115,23 @@ let wasOpen = false, settleT;
 function showSlide() {
   const v = $('view'), s = slide(), ok = passwordOk(s.data, key());
   clearInterval(settleT);
-  v.classList.toggle('locked', !ok); v.classList.toggle('num', ok); $('gut').hidden = !ok;
+  v.classList.toggle('locked', !ok); v.classList.toggle('num', ok); $('gut').hidden = $('hl').hidden = !ok;
   if (!ok) {
     const part = s.data.slice(0, 4000);
+    $('size').textContent = `${(s.data.length - 22).toLocaleString()} bytes, scrambled`;
     v.textContent = glyphs((key() ? decrypt(part, key()) : part).slice(22)) || '(empty)';
   } else {
     const text = flat(toText(decrypt(s.data, key()).slice(22)));
     if (wasOpen === false && !calm && text) {       /* the letters settle into place */
+      v.textContent = text; show(text);
       let step = 0; const noise = glyphs(s.data.slice(22, 1622));
       settleT = setInterval(() => {
         const at = Math.floor(1600 * (++step / 14));
-        if (step >= 14) { clearInterval(settleT); paint(v, text, file.name); return; }
-        v.textContent = text.slice(0, at) + text.slice(at, 1600).replace(/\S/g, (c, i) => noise[(i + step * 7) % noise.length] || c) + text.slice(1600);
+        const h = $('hl').querySelector('pre');
+        if (step >= 14) { clearInterval(settleT); show(text); return; }
+        h.textContent = text.slice(0, at) + text.slice(at, 1600).replace(/\S/g, (c, i) => noise[(i + step * 7) % noise.length] || c) + text.slice(1600);
       }, 35);
-    } else paint(v, text, file.name);
-    gutter(text);
+    } else { if (v.textContent !== text) v.textContent = text; show(text); }
   }
   wasOpen = ok;
 }
@@ -149,7 +151,7 @@ function showDiff() {
   d.replaceChildren();
   const say = t => { const e = document.createElement('div'); e.textContent = t; d.append(e); };
   if (!s) { $('where').textContent = 'Compare'; say('Nothing to compare yet. Snap the file first.'); return; }
-  $('where').textContent = `Slide ${at} compared with now${s.note ? ': ' + s.note : ''}`;
+  $('where').textContent = `Slide ${at} compared with now`;
   if (!passwordOk(s.data, key())) { say(key() ? 'Wrong password for this slide.' : 'Type the password to compare.'); return; }
   const rows = lineDiff(flat(toText(decrypt(s.data, key()).slice(22))), file.text);
   const add = rows.filter(r => r.k === '+').length, del = rows.filter(r => r.k === '-').length;
@@ -163,28 +165,40 @@ function showDiff() {
   const first = d.querySelector('.add,.del'); d.scrollTop = first ? Math.max(0, first.offsetTop - 60) : 0;
 }
 
+let renaming = '';                  /* '', 'new' or 'edit' */
+const icon = id => { const t = document.createElement('template'); t.innerHTML = `<svg class="i"><use href="#${id}"/></svg>`; return t.content.firstChild; };
+function fileRow(f) {
+  const make = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
+  const n = f.slides.length, at = f === file, li = make('li', at ? 'at' : ''), mount = make('span', n ? 'mount' : 'mount none', make('i', '', n));
+  if (at && renaming) {
+    const i = document.createElement('input'), how = renaming; let done = false;
+    i.id = 'rename'; i.value = f.name; i.maxLength = 90; i.setAttribute('aria-label', 'File name'); i.spellcheck = false; i.autocapitalize = 'off'; i.autocomplete = 'off';
+    const end = keep => {
+      if (done) return; done = true; renaming = '';
+      const name = cleanName(i.value);
+      if (keep && name && name !== f.name) { f.name = ''; f.name = freeName(name); save(); }
+      label('bFiles', file.name); if (li.isConnected) li.replaceWith(fileRow(f));
+    };
+    i.onblur = () => end(true);
+    i.onkeydown = e => { if (e.key === 'Enter') { end(true); if (how === 'new') go('files'); } else if (e.key === 'Escape') { e.stopPropagation(); end(false); } };
+    mount.classList.add('lone'); li.append(mount, i); return li;
+  }
+  const last = n && f.slides[n - 1].t, info = n ? `${n} ${n === 1 ? 'slide' : 'slides'}${last ? ', last ' + when(last) : ''}` : 'No slides yet';
+  const b = make('button', 'f', mount, make('span', '', make('b', '', f.name), make('small', '', info)));
+  b.onclick = () => at ? go('files') : openFile(f); li.append(b);
+  if (at && !dir) {
+    const pen = make('button', 't', icon('pen')), bin = make('button', 't', icon('bin'));
+    pen.setAttribute('aria-label', 'Rename ' + f.name); bin.setAttribute('aria-label', 'Delete ' + f.name);
+    pen.onclick = () => rename('edit'); bin.onclick = () => remove(f); li.append(pen, bin);
+  }
+  return li;
+}
+function rename(how) { renaming = how; showFiles(); $('rename').focus(); $('rename').select(); }
 function showFiles() {
   $('inFolder').hidden = !dir; $('inBrowser').hidden = !!dir;
-  $('fNote').textContent = dir ? `This is the real folder "${dir.name}". Edits and restores change the files in it, and snaps go in its snapshots folder. Notes are saved there too, unscrambled.`
-    : 'Everything stays in this browser on this device. A backup is how you move it to another one; in it, slides are scrambled but notes and current files are readable.';
-  $('list').replaceChildren(...files.map(f => {
-    const li = document.createElement('li');
-    if (f === file && dir) {
-      const b = document.createElement('button'), a = document.createElement('span'), c = document.createElement('span');
-      b.className = 'f'; a.textContent = f.name; c.textContent = 'Open now'; b.append(a, c); b.onclick = () => go('files'); li.append(b);
-    } else if (f === file) {
-      const i = document.createElement('input'), x = document.createElement('button');
-      i.id = 'rename'; i.value = f.name; i.maxLength = 90; i.setAttribute('aria-label', 'File name'); i.spellcheck = false; i.autocapitalize = 'off';
-      i.onchange = () => { const n = cleanName(i.value); if (n && n !== f.name) { f.name = ''; f.name = freeName(n); save(); } i.value = f.name; label('bFiles', f.name); };
-      i.onkeydown = e => { if (e.key === 'Enter') { i.blur(); go('files'); } };
-      x.textContent = 'Delete'; x.onclick = () => remove(f); li.append(i, x);
-    } else {
-      const b = document.createElement('button'), a = document.createElement('span'), c = document.createElement('span');
-      b.className = 'f'; a.textContent = f.name; c.textContent = f.slides.length + (f.slides.length === 1 ? ' slide' : ' slides');
-      b.append(a, c); b.onclick = () => openFile(f); li.append(b);
-    }
-    return li;
-  }));
+  $('fNote').textContent = dir ? `You are in the real folder "${dir.name}". Edits and restores change its files. Notes are saved there unscrambled.`
+    : 'Files stay in this browser. In a backup, slides are scrambled but notes and current files are not.';
+  $('list').replaceChildren(...files.map(fileRow));
 }
 
 const ch = c => c === 10 ? 'new line' : c === 13 ? 'return' : c === 9 ? 'tab' : c === 32 ? 'space' : c > 32 && c < 127 ? `'${String.fromCharCode(c)}'` : 'byte';
@@ -260,13 +274,14 @@ function draw() {
   label('bFiles', file.name);
   $('bFiles').setAttribute('aria-pressed', mode === 'files'); $('bCipher').setAttribute('aria-pressed', mode === 'cipher');
   $('bSound').setAttribute('aria-pressed', sound); $('bSound').querySelector('use').setAttribute('href', sound ? '#on' : '#off');
-  $('big').textContent = mode !== 'tray' ? '' : past ? cur : 'Now';
+  $('num').textContent = mode === 'tray' && past ? cur : '';
   $('now').hidden = !(mode === 'tray' && !past); $('view').hidden = !(mode === 'tray' && past);
   $('diff').hidden = mode !== 'compare'; $('files').hidden = mode !== 'files'; $('cipher').hidden = mode !== 'cipher';
   if ($('now').value !== file.text) $('now').value = file.text;
-  const code = mode === 'tray'; $('hl').hidden = !code || past; $('gut').hidden = !code; $('gut').classList.toggle('small', past);
-  $('wall').classList.toggle('past', past && code); $('app').classList.toggle('wide', mode === 'files' || mode === 'cipher');
-  $('noteRow').hidden = !(code && past);
+  const code = mode === 'tray'; $('hl').hidden = !code; $('hl').classList.toggle('small', past); $('foot').hidden = !code; if (past) $('pos').textContent = 'Read only'; $('gut').hidden = !code; $('gut').classList.toggle('small', past);
+  $('wall').classList.toggle('past', past && code); $('app').classList.toggle('wide', mode === 'files' || mode === 'cipher'); $('app').classList.toggle('menu', mode === 'files');
+  if (mode !== 'files') renaming = '';
+  $('note').hidden = !(code && past);
   if (past && document.activeElement !== $('note')) $('note').value = slide().note || '';
   if (mode !== 'cipher') play(false);
   $('key').placeholder = file.sample ? 'Password (it is: demo)' : 'Password, up to 11 characters';
@@ -332,7 +347,7 @@ function restore() {
   toast('Restored slide ' + n, 'Undo', () => { Object.assign(f, was, { dirty: true }); save(); draw(); });
 }
 
-function openFile(f) { file = f; $('now').value = f.text; $('now').scrollTop = 0; $('cAt').value = 0; turn(0); }
+function openFile(f) { file = f; $('now').value = f.text; $('now').setSelectionRange(0, 0); $('now').scrollTop = 0; $('cAt').value = 0; turn(0); }
 
 function remove(f) {
   const at = files.indexOf(f); files.splice(at, 1);
@@ -408,7 +423,8 @@ $('deck').onsubmit = e => { e.preventDefault(); $('key').blur(); };
 $('bShow').onclick = () => { const p = $('key').type === 'password'; $('key').type = p ? 'text' : 'password'; $('bShow').textContent = p ? 'Hide' : 'Show'; };
 $('key').oninput = draw;
 $('now').oninput = () => { file.text = $('now').value; file.raw = undefined; file.dirty = true; repaint(); $('stat').textContent = status(); save(true); };
-$('bNew').onclick = () => { files.push(file = newFile('untitled.c')); cur = 0; save(); draw(); sync(); $('rename').focus(); $('rename').select(); };
+$('bNew').onclick = () => { files.push(file = newFile('untitled.c')); cur = 0; save(); draw(); sync(); rename('new'); $('list').lastChild.scrollIntoView({ block: 'nearest' }); };
+$('bX').onclick = () => go('files');
 $('bZip').onclick = saveZip; $('bBack').onclick = saveBackup;
 $('fAdd').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
 $('fLoad').onchange = e => { if (e.target.files[0]) loadBackup(e.target.files[0]); e.target.value = ''; };
@@ -474,13 +490,13 @@ const booted = (async () => {
   try { got = await Promise.race([store.load(), new Promise((_, no) => setTimeout(no, 10000))]); } catch (e) { fail = true; }
   if (got && got.length) files = got;
   else { files = [example()]; $('key').value = 'demo'; }
-  file = files[0]; ready = !fail; draw(); if (!got && !fail) save();
+  file = files[0]; ready = !fail; $('now').value = file.text; $('now').setSelectionRange(0, 0); draw(); if (!got && !fail) save();
   if (fail) toast('This browser is not letting the page save. Use Save backup.');
   if (canFolder && !fail) {                    /* the folder from last time */
     const h = await store.run('readonly', s => s.get('folder')).catch(() => null);
     if (h && !dir) {
       if (await h.queryPermission({ mode: 'readwrite' }).catch(() => '') === 'granted') await openFolder(h);
-      else { $('bReopen').textContent = `Reopen ${h.name}`; $('bReopen').hidden = false; $('bReopen').onclick = () => reopenFolder(h); }
+      else { $('bReopen').querySelector('b').textContent = `Reopen ${h.name}`; $('bReopen').hidden = false; $('bReopen').onclick = () => reopenFolder(h); }
     }
   }
 })();
