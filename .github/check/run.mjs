@@ -19,6 +19,10 @@ const state = p => p.evaluate(() => ({ cur, mode, hash: location.hash, len: hist
   // type a line at the end
   await p.click('#now'); await p.keyboard.press('Control+End'); await p.keyboard.type('// a comment that is quite long, longer than the phone screen is wide');
   await wait(300); await shot(p, 'phone-typed');
+  const fit = await p.evaluate(() => { const t = $('now'), pre = $('hl').querySelector('pre'); return { sw: t.scrollWidth, cw: t.clientWidth, th: t.scrollHeight - 16, ph: pre.offsetHeight - 40, gut: $('gut').querySelector('pre').offsetHeight - 40 }; });
+  console.log('INFO wrap', JSON.stringify(fit));
+  check(fit.sw <= fit.cw + 1, 'phone: long lines wrap, no sideways scrolling');
+  check(Math.abs(fit.th - fit.ph) <= 2 && Math.abs(fit.gut - fit.ph) <= 2, 'phone: colored text and line numbers line up with the wrapped text');
   check(/Modified/.test(await T(p, 'stat')), 'phone: typing shows Modified');
   await p.click('#bMain'); await wait(900);
   check(/slide 4/.test(await T(p, 'toast')), 'phone: snap makes slide 4');
@@ -42,12 +46,25 @@ const state = p => p.evaluate(() => ({ cur, mode, hash: location.hash, len: hist
   check(await p.$eval('#bMain', e => e.disabled), 'phone: restore off with wrong password');
   check(await p.$eval('#led', e => e.className) === 'no', 'phone: red lamp for wrong password');
   await p.fill('#key', 'demo'); await wait(300);
-  // restore over unsaved edits
+  // restore over unsaved edits asks first
   await back(p);
   await p.click('#now'); await p.keyboard.press('Control+End'); await p.keyboard.type('\nunsaved line');
   await p.click('#bPrev'); await p.click('#bPrev'); await wait(900);
-  await p.click('#bMain'); await wait(900); await shot(p, 'phone-restore');
-  console.log('INFO after restore', JSON.stringify(await state(p)), JSON.stringify(await p.evaluate(() => file.text.slice(-40))));
+  await p.click('#bMain'); await wait(500); await shot(p, 'phone-restore-ask');
+  check(await p.isVisible('#ask'), 'phone: restore over unsaved changes asks first');
+  await back(p);
+  s = await state(p); check(!(await p.isVisible('#ask')) && s.cur === 3, 'phone: back closes the question and stays on the slide');
+  await p.click('#bMain'); await wait(400);
+  const before = await p.evaluate(() => file.slides.length);
+  await p.click('#askB button.main'); await wait(1200);
+  const after = await p.evaluate(() => ({ n: file.slides.length, last: toText(decrypt(file.slides.at(-1).data, 'demo').slice(22)), text: file.text, s3: toText(decrypt(file.slides[2].data, 'demo').slice(22)) }));
+  check(after.n === before + 1 && /unsaved line/.test(after.last), 'phone: "Snap my changes first" keeps the changes in a new slide');
+  check(after.text === after.s3, 'phone: then slide 3 is restored');
+  await shot(p, 'phone-restored');
+  s = await state(p); console.log('INFO after restore', JSON.stringify(s));
+  // restoring when nothing would be lost does not ask
+  await p.click('#bPrev'); await p.click('#bPrev'); await wait(900); await p.click('#bMain'); await wait(600);
+  check(!(await p.isVisible('#ask')), 'phone: no question when the changes are already in a slide');
   // new empty file
   await p.click('#bFiles'); await wait(400); await p.click('#bNew'); await wait(300); await p.keyboard.type('empty.c'); await p.keyboard.press('Enter'); await wait(800);
   await shot(p, 'phone-empty');
@@ -71,9 +88,16 @@ const state = p => p.evaluate(() => ({ cur, mode, hash: location.hash, len: hist
   const p = await open(b, srv.url, LAPTOP, 'laptop');
   await wait(2500);
   await p.click('#reel button:nth-child(3)'); await wait(900); await shot(p, 'laptop-slide2');
-  await p.click('#bDiff'); await wait(600); await shot(p, 'laptop-compare');
+  await p.click('#bDiff'); await wait(1500); await shot(p, 'laptop-compare');
+  console.log('INFO diff', JSON.stringify(await p.evaluate(() => { const d = $('diff'), c = getComputedStyle(d); return { kids: d.children.length, h: d.offsetHeight, w: d.offsetWidth, op: c.opacity, vis: c.visibility, top: d.scrollTop, hidden: d.hidden, wallop: getComputedStyle($('wall')).opacity, dark: $('wall').className }; })));
+  check(await p.evaluate(() => $('diff').querySelectorAll('.add,.del').length > 0), 'laptop: compare shows changed lines');
   await p.click('#bCipher'); await wait(600); await p.click('#cPlay'); await wait(1500); await shot(p, 'laptop-cipher');
-  await p.keyboard.press('Escape'); await p.click('#bFiles'); await wait(600); await shot(p, 'laptop-files');
+  await p.keyboard.press('Escape'); await wait(300);
+  await p.click('#reel button:first-child'); await wait(600);
+  await p.click('#now'); await p.keyboard.type('// snapped with the keyboard\n');
+  const n0 = await p.evaluate(() => file.slides.length); await p.keyboard.press('Control+s'); await wait(900);
+  check(await p.evaluate(() => file.slides.length) === n0 + 1, 'laptop: Ctrl+S snaps');
+  await p.click('#bFiles'); await wait(600); await shot(p, 'laptop-files');
   const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 5000 }).catch(() => null), p.click('#bZip')]);
   if (dl) { const fs = await import('node:fs'); const path = await dl.path(); const z = fs.readFileSync(path); console.log('ZIP ' + z.toString('base64')); }
   check(!!dl, 'laptop: zip downloads');

@@ -118,7 +118,10 @@ const look = () => queue(async () => {
 setInterval(() => { if (dir && !document.hidden && !lost) look(); }, 1500);
 
 const writeSlide = (f, data) => queue(async () => {
-  const x = await put(await snapDir(true), `${f.slides.length + 1}_${f.name}`, data);
+  const sd = await snapDir(true);
+  /* a snap made in the terminal a moment ago takes its number first; never write over it */
+  for (const s of await readSlides(sd, f.name, f.slides.length + 1)) f.slides.push(s);
+  const x = await put(sd, `${f.slides.length + 1}_${f.name}`, data);
   f.slides.push({ t: x.lastModified, data }); return true;
 });
 const writeNote = (f, n, note) => queue(async () => {
