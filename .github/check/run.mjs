@@ -176,6 +176,8 @@ const state = p => p.evaluate(() => ({ cur, mode, hash: location.hash, len: hist
   check(p.errors.length === 0, 'disk: no errors');
   await p.context().close();
 }
+/* ---------- tap sweep: every control tapped once on a phone, nothing else may happen ---------- */
+await (await import('./taps.mjs')).default(b, srv.url);
 await b.close();
 srv.stop();
 done();
