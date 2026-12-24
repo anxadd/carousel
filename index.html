@@ -121,10 +121,10 @@ i.k{color:var(--k)}i.s{color:var(--s)}i.c{color:var(--c);font-style:italic}i.p{c
 #wall.wrap #hl>div{width:auto}
 #wall.wrap #hl pre{white-space:pre-wrap;overflow-wrap:break-word;word-break:normal}
 #wall.wrap #hl pre>div{min-height:calc(var(--lh)*1em)}
-@media(max-width:620px){#diff{overflow-x:hidden}#diff div{white-space:pre-wrap;overflow-wrap:anywhere;width:auto;padding-left:calc(20px + 2ch);text-indent:-2ch}}
 #view.locked{padding-left:20px;white-space:pre-wrap;word-break:break-all;color:#ff9d6e;text-shadow:0 0 16px #ff7a3a80;overflow:hidden}
 #diff{padding-inline:0}#diff div{padding-inline:20px;white-space:pre;min-height:calc(var(--lh)*1em);width:max-content;min-width:100%;color:#b9b7b1}
 #diff .add{background:linear-gradient(90deg,#48d58a 0 4px,#134228 4px);color:#c9ffdf}#diff .del{background:linear-gradient(90deg,#ff6b4d 0 4px,#4a160d 4px);color:#ffd8cd}
+@media(max-width:620px){#diff{overflow-x:hidden}#diff div{white-space:pre-wrap;overflow-wrap:anywhere;width:auto;padding-left:calc(20px + 2ch);text-indent:-2ch}}
 .pane{position:absolute;inset:0;overflow:auto;padding:4px 20px 16px;overscroll-behavior:contain}
 .step button{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;font-weight:600;font-size:15px;cursor:pointer;border-radius:22px;box-shadow:inset 0 0 0 1.5px #ffffff80;white-space:nowrap}
 .step button:hover{background:#fff;color:#12307a}
@@ -185,7 +185,7 @@ i.k{color:var(--k)}i.s{color:var(--s)}i.c{color:var(--c);font-style:italic}i.p{c
 #strip{grid-area:strip;min-height:44px!important}#strip span{padding:4px 0!important}
 #dial{grid-area:dial;min-height:0;height:100px;align-self:center}
 #math{grid-area:math;display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:2px 12px;font-size:12.5px;line-height:1.3!important;align-self:start}
-#math dt{margin:0!important;font-size:12.5px;line-height:1.3;align-self:baseline}#math dd{align-self:baseline}#math dd b{font-size:14px!important}}
+#math dt{margin:0!important;font-size:12.5px;line-height:1.3;align-self:baseline}#math dd{align-self:baseline}#math dd:last-child{grid-column:2/-1}#math dd b{font-size:14px!important}}
 @media(max-width:380px){#cipher{grid-template-columns:88px minmax(0,1fr);gap:6px 12px}#math{font-size:12px;line-height:1.35}#math dt{font-size:13px;margin-top:3px}}
 </style>
 <main id="wall">

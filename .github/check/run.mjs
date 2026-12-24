@@ -118,6 +118,56 @@ const state = p => p.evaluate(() => ({ cur, mode, hash: location.hash, len: hist
   check(p.errors.length === 0, 'laptop: no errors');
   await p.context().close();
 }
+/* ---------- files in and out, and a real folder (the browser's private one stands in for a folder on disk) ---------- */
+{
+  const p = await open(b, srv.url, LAPTOP, 'disk');
+  await wait(2000);
+  // backup out and back in
+  const [bk] = await Promise.all([p.waitForEvent('download', { timeout: 5000 }).catch(() => null), p.evaluate(() => saveBackup())]);
+  const fs = await import('node:fs');
+  const bkPath = bk && await bk.path();
+  check(!!bkPath, 'disk: backup downloads');
+  await p.click('#bFiles'); await wait(400);
+  if (bkPath) { await p.setInputFiles('#fLoad', bkPath); await wait(600); }
+  check(await p.evaluate(() => files.length === 2 && files[1].slides.length === 3 && files[1].slides[0].note === 'First version'), 'disk: loading the backup adds the file with its slides and notes');
+  // add a Windows text file and a binary file
+  await p.setInputFiles('#fAdd', [{ name: 'win.c', mimeType: 'text/plain', buffer: Buffer.from('int a;\r\nint b;\r\n') }, { name: 'pic.bin', mimeType: 'application/octet-stream', buffer: Buffer.from([0, 1, 2, 255]) }]);
+  await wait(800);
+  check(/Skipped 1/.test(await T(p, 'toast')), 'disk: a binary file is skipped with a message');
+  await p.click('#bMain'); await wait(800);
+  check(await p.evaluate(() => { const d = decrypt(file.slides[0].data, 'demo').slice(22); return file.name === 'win.c' && d.length === 16 && d[6] === 13; }), 'disk: a Windows file keeps its \\r\\n bytes in the slide');
+  // a folder like the one mini_git.c uses
+  const res = await p.evaluate(async () => {
+    const root = await navigator.storage.getDirectory(), d = await root.getDirectoryHandle('proj', { create: true }), sd = await d.getDirectoryHandle('snapshots', { create: true });
+    const w = async (where, name, data) => { const h = await where.getFileHandle(name, { create: true }), x = await h.createWritable(); await x.write(data); await x.close(); };
+    const te = new TextEncoder();
+    await w(d, 'hello.c', te.encode('int main() { return 0; }\n'));
+    await w(sd, '1_hello.c', encrypt(te.encode('int main() { }\n'), 'pw'));
+    await openFolder(d); $('key').value = 'pw'; draw();
+    const out = { name: file.name, slides: file.slides.length, stat: $('stat').textContent };
+    await snap(); await new Promise(r => setTimeout(r, 600));
+    out.afterSnap = file.slides.length; out.disk2 = !!(await sd.getFileHandle('2_hello.c').catch(() => null));
+    await w(sd, '3_hello.c', encrypt(te.encode('from the terminal\n'), 'pw'));      /* the C program snaps */
+    await new Promise(r => setTimeout(r, 2500)); out.seen = file.slides.length; out.toast = $('toast').textContent;
+    await w(sd, '4_hello.c', encrypt(te.encode('terminal again\n'), 'pw'));        /* and snaps again just before Snap is pressed */
+    await writeSlide(file, encrypt(te.encode('from the app\n'), 'pw'));
+    const r4 = toText(decrypt(new Uint8Array(await (await (await sd.getFileHandle('4_hello.c')).getFile()).arrayBuffer()), 'pw').slice(22));
+    const h5 = await sd.getFileHandle('5_hello.c').catch(() => null);
+    out.kept4 = r4 === 'terminal again\n'; out.wrote5 = !!h5;
+    $('now').value = 'edited in the app\n'; $('now').dispatchEvent(new Event('input')); await new Promise(r => setTimeout(r, 1500));
+    out.disk = await (await (await d.getFileHandle('hello.c')).getFile()).text();
+    return out;
+  });
+  console.log('INFO folder', JSON.stringify(res));
+  check(res.slides === 1 && /Modified/.test(res.stat), 'disk: opening a folder reads its snapshots');
+  check(res.afterSnap === 2 && res.disk2, 'disk: Snap writes snapshots/2_hello.c');
+  check(res.seen === 3 && /outside/.test(res.toast), 'disk: a snap made by the C program shows up by itself');
+  check(res.kept4 && res.wrote5, 'disk: a snap never writes over one the C program just made');
+  check(res.disk === 'edited in the app\n', 'disk: edits are written to the file');
+  await shot(p, 'disk-folder');
+  check(p.errors.length === 0, 'disk: no errors');
+  await p.context().close();
+}
 await b.close();
 srv.stop();
 done();
