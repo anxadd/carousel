@@ -1,8 +1,10 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Carousel</title>
-<meta name="claude:search" content="A small version control app shaped like a slide projector in a dark concrete room. Snap a text or code file to add a slide to the round tray, turn the tray to look at older versions, compare them line by line and restore one. Slides are scrambled with a password-based byte cipher that can be stepped through byte by byte. Also: mini git, snapshot tool, file history, backup.">
+<meta name="claude:search" content="A small version control app shaped like a slide projector in a dark concrete room. Snap a text or code file to add a slide to the round tray, turn the tray to look at older versions, compare them line by line, add notes and restore one. The editor has line numbers and colored C code. Slides are scrambled with a password-based byte cipher that can be stepped through byte by byte. Also: mini git, snapshot tool, file history, backup.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="theme-color" content="#0b1f52">
 <style>
 @font-face{font-family:Saira;src:url(fonts/saira.woff2) format("woff2");font-weight:100 900;font-stretch:50% 125%;font-display:swap}
 @font-face{font-family:"Martian Mono";src:url(fonts/martian-mono.woff2) format("woff2");font-weight:100 800;font-stretch:75% 112.5%;font-display:swap}
@@ -17,6 +19,7 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 [hidden]{display:none!important}
 #room{position:fixed;inset:0;width:100%;height:100%}
 #app{position:relative;height:100%;height:100dvh;display:grid;grid-template:auto minmax(0,1fr) clamp(120px,23vh,220px) auto/minmax(0,1fr);max-width:1200px;margin:auto;padding:0 14px 14px}
+@media(max-width:899px){#app.wide{grid-template-rows:auto minmax(0,1fr) 12px auto!important}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 <canvas id="room" aria-hidden="true"></canvas>
@@ -53,11 +56,30 @@ header{display:flex;align-items:center;gap:8px;height:64px}
 #cap{display:flex;justify-content:space-between;gap:4px 16px;flex-wrap:wrap;padding:15px 20px 8px;font-size:15px;position:relative}
 #where{font-weight:700;font-stretch:118%}#stat{color:#ffffffd9}
 #body{flex:1;position:relative;min-height:0}
-#now,#view,#diff{position:absolute;inset:0;margin:0;padding:6px 20px 16px;font:400 13px/1.7 'Martian Mono',ui-monospace,monospace;font-stretch:75%;tab-size:4;overflow:auto;overscroll-behavior:contain;color:#fff}
-#now{width:100%;height:100%;border:0;background:none;resize:none;outline:0;font-size:16px;caret-color:var(--red);white-space:pre}
-@media(min-width:800px){#now{font-size:14px}#view,#diff{font-size:14px}}
+#now,#view,#diff{position:absolute;inset:0;margin:0;padding:6px 20px 16px 0;font:400 13px/1.7 'Martian Mono',ui-monospace,monospace;font-stretch:75%;tab-size:4;overflow:auto;overscroll-behavior:contain;color:#fff}
+#now,#hl,#view.num{left:calc(var(--digits,2)*1ch + 30px)}
+#now,#view,#hl,#gut{--digits:inherit}
+#hl,#gut{position:absolute;inset:0;overflow:hidden;pointer-events:none;font:400 16px/1.7 'Martian Mono',ui-monospace,monospace;font-stretch:75%;tab-size:4}
+#hl{left:calc(var(--digits,2)*1ch + 30px)}
+#hl pre,#gut pre{margin:0;font:inherit;font-stretch:inherit;white-space:pre;width:max-content}
+#hl pre{padding:6px 20px 16px 0;color:#fff}
+#gut{right:auto;width:calc(var(--digits,2)*1ch + 18px)}
+#gut pre{padding:6px 0 16px;width:100%;text-align:right;color:#ffffff8c}
+#gut.small{font-size:13px}
+@supports(-webkit-touch-callout:none){#hl pre{padding-left:3px}}
+#wall i{font-style:normal}
+#wall{--k:#ffd35c;--s:#a5f0bd;--c:#b3c3f5;--p:#93dcff;--n:#ffb9a3;--f:#dfe8ff}
+#wall.past{--k:#ffdc85;--s:#d3f2a8;--c:#f0c2a8;--p:#ffc9ae;--n:#ffe9c4;--f:#fff}
+i.k{color:var(--k)}i.s{color:var(--s)}i.c{color:var(--c)}i.p{color:var(--p)}i.n{color:var(--n)}i.f{color:var(--f)}
+#now::selection{background:#ffffff4d}
+#now.plain{color:#fff}
+#noteRow{padding:0 20px 6px;position:relative}
+#note{width:100%;max-width:460px;height:40px;border:0;border-bottom:1.5px solid #ffffff66;border-radius:0;background:none;outline:0;font-size:17px;font-weight:600;padding:0}
+#note:focus{border-color:#fff}#note::placeholder{color:#ffd2bd;font-weight:500}
+#now{width:auto;right:0;height:100%;border:0;background:none;resize:none;outline:0;font-size:16px;color:transparent;caret-color:#fff;white-space:pre}
+@media(min-width:800px){#now,#view,#diff,#hl,#gut,#gut.small{font-size:14px}}
 #now::placeholder{color:#c3cff0}
-#view.locked{white-space:pre-wrap;word-break:break-all;color:#ffd9c6;overflow:hidden}
+#view.locked{padding-left:20px;white-space:pre-wrap;word-break:break-all;color:#ffd9c6;overflow:hidden}
 #diff{padding-inline:0}#diff div{padding-inline:20px;white-space:pre;min-height:1.7em;width:max-content;min-width:100%;color:#b9b7b1}
 #diff .add{background:#1f7a46;color:#fff}#diff .del{background:#a52c1b;color:#fff}
 .pane{position:absolute;inset:0;overflow:auto;padding:4px 20px 16px;overscroll-behavior:contain}
@@ -84,33 +106,44 @@ header{display:flex;align-items:center;gap:8px;height:64px}
 #math{font:400 15px/1.5 'Martian Mono',monospace;font-stretch:75%;margin:0;align-self:center}
 #math dt{font:600 14px/1.3 Saira,sans-serif;font-stretch:108%;color:#d5def8;margin-top:9px}#math dd{margin:0;overflow-wrap:anywhere}
 #math dd b{font-weight:700;font-size:19px}
-.step{grid-column:1/-1;display:flex;align-items:center;gap:16px}
+#cPlay{background:var(--red);color:#1d0600;box-shadow:none;min-width:78px;justify-content:center}
+.step{grid-column:1/-1;display:flex;align-items:center;gap:12px}
 .step input{flex:1;accent-color:var(--red);height:44px}
-@media(max-width:620px){#cipher{grid-template-columns:112px minmax(0,1fr);grid-template-rows:auto auto auto;gap:10px 16px}.step{order:-2}#strip{order:-1}#math{font-size:12.5px}#math dt{margin-top:6px}#math dd b{font-size:16px}}
+@media(max-width:620px){#cipher{grid-template-columns:112px minmax(0,1fr);grid-template-rows:auto auto auto;gap:8px 14px}.step{order:-2;gap:8px}.step button{padding:0 13px}#cPlay{min-width:66px}#strip{order:-1}#math{font-size:12.5px}#math dt{margin-top:4px}#math dd b{font-size:15px}#strip{min-height:54px}#strip span{padding:6px 0}}
+@media(max-width:380px){#cipher{grid-template-columns:88px minmax(0,1fr);gap:6px 12px}#math{font-size:12px;line-height:1.35}#math dt{font-size:13px;margin-top:3px}}
 </style>
 <main id="wall">
   <div id="big" aria-hidden="true"></div>
   <div id="cap"><span id="where"></span><span id="stat" role="status"></span></div>
+  <div id="noteRow" hidden><input id="note" maxlength="60" autocomplete="off" aria-label="Note on this slide" placeholder="Add a note"></div>
   <div id="body">
+    <div id="gut" aria-hidden="true"><pre></pre></div>
+    <div id="hl" aria-hidden="true"><pre></pre></div>
     <textarea id="now" aria-label="File contents" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="Type or paste something, then press Snap."></textarea>
     <pre id="view" tabindex="0" hidden></pre>
     <div id="diff" tabindex="0" hidden></div>
     <div id="files" class="pane" hidden>
       <ul id="list"></ul>
-      <div class="acts">
+      <div class="acts" id="inFolder" hidden>
+        <button id="bOther">Open another folder</button>
+        <button id="bClose">Close folder</button>
+      </div>
+      <div class="acts" id="inBrowser">
+        <button id="bFolder" hidden>Open folder</button>
+        <button id="bReopen" hidden></button>
         <button id="bNew">New file</button>
         <label class="b" for="fAdd">Add files</label><input id="fAdd" type="file" multiple>
         <button id="bZip">Save for mini_git.c</button>
         <button id="bBack">Save backup</button>
         <label class="b" for="fLoad">Load backup</label><input id="fLoad" type="file" accept=".json,application/json">
       </div>
-      <p class="note">Everything stays in this browser on this device. A backup is how you move it to another one; in it, slides are scrambled but current files are readable.</p>
+      <p class="note" id="fNote">Everything stays in this browser on this device. A backup is how you move it to another one; in it, slides are scrambled but current files are readable.</p>
     </div>
     <div id="cipher" class="pane" hidden>
       <div id="strip" aria-hidden="true"></div>
       <svg id="dial" viewBox="-110 -110 220 220" role="img" aria-label="Dial of byte values from 0 to 255"></svg>
       <dl id="math"></dl>
-      <div class="step"><button id="cPrev">Back</button><input id="cAt" type="range" min="0" value="0" aria-label="Byte number"><button id="cNext">Next byte</button></div>
+      <div class="step"><button id="cPrev">Back</button><input id="cAt" type="range" min="0" value="0" aria-label="Byte number"><button id="cNext">Next</button><button id="cPlay">Play</button></div>
     </div>
   </div>
 </main>
@@ -163,7 +196,9 @@ header,#wall{grid-column:1/-1}#tray{grid-area:3/2}#deck{display:contents}#pw{gri
 <script>document.body.classList.add('nogl')</script>
 <script src="cipher.js"></script>
 <script src="tools.js"></script>
+<script src="editor.js"></script>
+<script src="folder.js"></script>
 <script src="app.js"></script>
 <script src="scene.js"></script>
-<script async src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js" onload="startScene()"></script>
+<script async src="three.min.js" onload="startScene()"></script>
 </body></html>
