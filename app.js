@@ -123,7 +123,7 @@ const slide = () => file.slides[cur - 1];
 const when = t => t ? new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'added from a file';
 /* show any byte as a visible character */
 const glyphs = b => { let s = ''; for (const x of b) s += String.fromCharCode(33 + x % 94); return s; };
-let wasOpen = false, settleT;
+let wasOpen = false, settleT, toTop = false;
 
 function showSlide() {
   const v = $('view'), s = slide(), ok = passwordOk(s.data, key());
@@ -290,7 +290,8 @@ function draw() {
   $('num').textContent = mode === 'tray' && past ? cur : '';
   $('now').hidden = !(mode === 'tray' && !past); $('view').hidden = !(mode === 'tray' && past);
   $('diff').hidden = mode !== 'compare'; $('files').hidden = mode !== 'files'; $('cipher').hidden = mode !== 'cipher';
-  if ($('now').value !== file.text) $('now').value = file.text;
+  if ($('now').value !== file.text) { $('now').value = file.text; if (toTop) { $('now').setSelectionRange(0, 0); $('now').scrollTop = 0; } }
+  toTop = false;
   const code = mode === 'tray'; $('hl').hidden = !code; $('hl').classList.toggle('small', past); $('foot').hidden = !code; if (past) $('pos').textContent = 'Read only'; $('gut').hidden = !code; $('gut').classList.toggle('small', past);
   $('wall').classList.toggle('past', past && code); $('app').classList.toggle('wide', mode === 'files' || mode === 'cipher'); $('app').classList.toggle('menu', mode === 'files');
   if (mode !== 'files') renaming = '';
@@ -309,7 +310,7 @@ function draw() {
   const busy = mode === 'files' || mode === 'cipher'; led();
   $('bPrev').disabled = busy || cur === 1 || !n; $('bNext').disabled = busy || !past;
   $('bDiff').setAttribute('aria-pressed', mode === 'compare');
-  label('bMain', past ? 'Restore' : 'Snap'); $('keys').classList.toggle('past', past);
+  label('bMain', past ? 'Restore' : 'Snap'); $('bMain').title = past ? 'Restore this slide' : 'Snap (Ctrl+S)'; $('keys').classList.toggle('past', past);
   $('bMain').disabled = busy || past && !passwordOk(slide().data, key());
   const tone = mode === 'compare' ? 'coal' : past && mode === 'tray' ? 'rust' : 'blue';
   document.documentElement.style.setProperty('--field', `var(--${tone})`);
@@ -379,7 +380,7 @@ function putBack(f, n, said) {
   const was = { text: f.text, crlf: f.crlf, raw: f.raw };
   const raw = decrypt(s.data, key()).slice(22), text = toText(raw);
   Object.assign(f, { text: flat(text), crlf: allCrlf(text), raw, dirty: true, gone: false }); save(); turn(0, 'tray', said && 'snap');
-  $('now').scrollTop = 0;
+  toTop = true;
   toast(said || 'Restored slide ' + n, 'Undo', () => { Object.assign(f, was, { dirty: true }); save(); draw(); });
 }
 

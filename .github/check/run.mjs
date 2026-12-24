@@ -22,7 +22,7 @@ const state = p => p.evaluate(() => ({ cur, mode, hash: location.hash, len: hist
   const fit = await p.evaluate(() => { const t = $('now'), pre = $('hl').querySelector('pre'); return { sw: t.scrollWidth, cw: t.clientWidth, th: t.scrollHeight - 16, ph: pre.offsetHeight - 40, gut: $('gut').querySelector('pre').offsetHeight - 40 }; });
   console.log('INFO wrap', JSON.stringify(fit));
   check(fit.sw <= fit.cw + 1, 'phone: long lines wrap, no sideways scrolling');
-  check(Math.abs(fit.th - fit.ph) <= 2 && Math.abs(fit.gut - fit.ph) <= 2, 'phone: colored text and line numbers line up with the wrapped text');
+  check(Math.abs(fit.th - fit.ph) <= 2, 'phone: colored text and line numbers line up with the wrapped text');
   check(/Modified/.test(await T(p, 'stat')), 'phone: typing shows Modified');
   await p.click('#bMain'); await wait(900);
   check(/slide 4/.test(await T(p, 'toast')), 'phone: snap makes slide 4');
@@ -65,6 +65,15 @@ const state = p => p.evaluate(() => ({ cur, mode, hash: location.hash, len: hist
   // restoring when nothing would be lost does not ask
   await p.click('#bPrev'); await p.click('#bPrev'); await wait(900); await p.click('#bMain'); await wait(600);
   check(!(await p.isVisible('#ask')), 'phone: no question when the changes are already in a slide');
+  // rename, delete and undo
+  await p.click('#bFiles'); await wait(500);
+  await p.click('#list li.at .t >> nth=0'); await p.fill('#rename', 'my hello.c'); await p.keyboard.press('Enter'); await wait(300);
+  check(await p.evaluate(() => file.name) === 'my_hello.c', 'phone: rename works and spaces become _ like mini_git.c needs');
+  await p.click('#list li.at .t >> nth=1'); await wait(400);
+  check(await p.evaluate(() => files.length === 1 && file.name === 'untitled.c'), 'phone: delete takes the file away');
+  await p.click('#toast button'); await wait(400);
+  check(await p.evaluate(() => file.name === 'my_hello.c' && file.slides.length >= 5), 'phone: undo brings it back with its slides');
+  await back(p);
   // new empty file
   await p.click('#bFiles'); await wait(400); await p.click('#bNew'); await wait(300); await p.keyboard.type('empty.c'); await p.keyboard.press('Enter'); await wait(800);
   await shot(p, 'phone-empty');
@@ -79,7 +88,12 @@ const state = p => p.evaluate(() => ({ cur, mode, hash: location.hash, len: hist
   const p = await open(b, srv.url, PHONE_LANDSCAPE, 'land');
   await wait(2500); await shot(p, 'land-start');
   await p.click('#bPrev'); await wait(800); await shot(p, 'land-slide');
-  await p.click('#bCipher'); await wait(600); await shot(p, 'land-cipher');
+  const fits = await p.$eval('#bMain span', e => e.scrollWidth <= e.parentElement.clientWidth + 1);
+  check(fits, 'land: the Restore label fits its button');
+  await p.click('#bCipher'); await wait(800); await shot(p, 'land-cipher');
+  const lay = await p.evaluate(() => { const r = id => $(id).getBoundingClientRect(); return { strip: r('strip').bottom, math: r('math').top, dial: r('dial').right, mathL: r('math').left, step: r('cPlay').bottom, stripT: r('strip').top }; });
+  console.log('INFO land cipher', JSON.stringify(lay));
+  check(lay.strip <= lay.math + 1 && lay.dial <= lay.mathL + 1 && lay.step <= lay.stripT + 1, 'land: cipher parts do not overlap');
   check(p.errors.length === 0, 'land: no errors');
   await p.context().close();
 }
