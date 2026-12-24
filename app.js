@@ -74,7 +74,7 @@ function toast(msg, label, act) {
   const [s, b] = $('toast').children;
   s.textContent = msg; b.hidden = !label; b.textContent = label || '';
   b.onclick = () => { $('toast').hidden = true; act(); };
-  $('toast').hidden = false; clearTimeout(toastT);
+  $('toast').hidden = false; $('toast').style.animation = 'none'; void $('toast').offsetWidth; $('toast').style.animation = ''; clearTimeout(toastT);
   toastT = setTimeout(() => $('toast').hidden = true, label ? 8000 : 4000);
 }
 
@@ -237,6 +237,23 @@ function led() {
   $('led').className = !s || !key() ? '' : passwordOk(s.data, key()) ? 'yes' : 'no';
 }
 
+/* the list of slides beside the code, on wide screens */
+function drawReel() {
+  const on = mode === 'tray' || mode === 'compare'; $('wall').classList.toggle('reel', on); if (!on) return;
+  const row = (n, title, small) => {
+    const b = document.createElement('button'), no = document.createElement('b'), t = document.createElement('span');
+    b.type = 'button'; no.textContent = n || ''; t.textContent = title;
+    if (n) b.append(no); else { b.append(document.createElement('b')); b.firstChild.innerHTML = '<svg class="i" style="margin:auto"><use href="#right"/></svg>'; }
+    b.append(t); if (small) { const q = document.createElement('small'); q.textContent = small; b.append(q); }
+    if (n === cur) b.setAttribute('aria-current', 'true');
+    b.onclick = () => { if (n !== cur) turn(n, mode); }; return b;
+  };
+  const top = $('reel').scrollTop, rows = [row(0, 'Now')];
+  for (let n = file.slides.length; n; n--) { const s = file.slides[n - 1]; rows.push(row(n, s.note || when(s.t), s.note && when(s.t))); }
+  $('reel').replaceChildren(...rows); $('reel').scrollTop = top;
+  const c = $('reel').querySelector('[aria-current]'); if (c && c.offsetParent) { const r = $('reel'); if (c.offsetTop < r.scrollTop) r.scrollTop = c.offsetTop - 10; else if (c.offsetTop + c.offsetHeight > r.scrollTop + r.clientHeight) r.scrollTop = c.offsetTop + c.offsetHeight - r.clientHeight + 10; }
+}
+
 function draw() {
   if (!file) return;
   const n = file.slides.length, past = cur > 0;
@@ -260,6 +277,7 @@ function draw() {
   if (mode === 'cipher') showCipher();
   if (code && !past) repaint();
   if (mode === 'tray' && past) showSlide(); else { clearInterval(settleT); wasOpen = false; }
+  drawReel();
   const busy = mode === 'files' || mode === 'cipher'; led();
   $('bPrev').disabled = busy || cur === 1 || !n; $('bNext').disabled = busy || !past;
   $('bDiff').setAttribute('aria-pressed', mode === 'compare');
@@ -396,7 +414,7 @@ $('fAdd').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; 
 $('fLoad').onchange = e => { if (e.target.files[0]) loadBackup(e.target.files[0]); e.target.value = ''; };
 $('now').onkeydown = editorKeys; $('now').addEventListener('beforeinput', editorInput);
 $('now').onscroll = $('view').onscroll = scrolled;
-$('note').oninput = () => { if (!cur) return; slide().note = $('note').value.trim(); if (!dir) save(true); };
+$('note').oninput = () => { if (!cur) return; slide().note = $('note').value.trim(); drawReel(); if (!dir) save(true); };
 $('note').onchange = () => { if (cur && dir) writeNote(file, cur, $('note').value.trim()); };
 $('note').onkeydown = e => { if (e.key === 'Enter') $('note').blur(); };
 $('bFolder').onclick = $('bOther').onclick = pickFolder; $('bClose').onclick = closeFolder;
@@ -450,10 +468,10 @@ function example() {
   f.slides = [v1, v2, v3].map((s, i) => ({ note: ['First version', 'Say it three times', 'Ask how many times'][i], t: now - (3 - i) * 3600e3, data: encrypt(enc.encode(s), 'demo') }));
   return f;
 }
-(async () => {
+const booted = (async () => {
   try { if (location.hash) history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
   let got = null, fail = false;
-  try { got = await Promise.race([store.load(), new Promise((_, no) => setTimeout(no, 3000))]); } catch (e) { fail = true; }
+  try { got = await Promise.race([store.load(), new Promise((_, no) => setTimeout(no, 10000))]); } catch (e) { fail = true; }
   if (got && got.length) files = got;
   else { files = [example()]; $('key').value = 'demo'; }
   file = files[0]; ready = !fail; draw(); if (!got && !fail) save();
