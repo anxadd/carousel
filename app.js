@@ -26,12 +26,12 @@ const newFile = (name, text = '', slides = [], raw) =>
   ({ raw, id: Date.now().toString(36) + Math.random().toString(36).slice(2), name: freeName(name), text: flat(text), crlf: allCrlf(text), slides });
 
 /* ---------- saving ---------- */
-let saveT, warned = false;
+let saveT, soon = false, warned = false;
 const chan = 'BroadcastChannel' in self ? new BroadcastChannel('carousel') : null;
-function save(soon) {
-  clearTimeout(saveT);
+function save(later) {
+  clearTimeout(saveT); soon = false;
   if (!ready) return;
-  if (soon) { saveT = setTimeout(save, 400); return; }
+  if (later) { soon = true; saveT = setTimeout(save, 400); return; }
   if (dir) { flush(); return; }                /* a real folder is open, see folder.js */
   store.save(files).then(() => chan && chan.postMessage(1)).catch(() => {
     if (!warned) toast('This browser is not letting the page save. Use Save backup.');
@@ -44,7 +44,7 @@ if (chan) chan.onmessage = async () => {   /* another tab saved */
   const got = await store.load().catch(() => null);
   if (!got || !got.length) return;
   if (dir) { home = got; return; }
-  clearTimeout(saveT);
+  if (soon) return;                        /* this tab has edits on the way: they win */
   files = got; file = files.find(f => f.id === file.id) || files[0];
   cur = Math.min(cur, file.slides.length); draw();
 };
@@ -78,10 +78,22 @@ function toast(msg, label, act) {
   toastT = setTimeout(() => $('toast').hidden = true, label ? 8000 : 4000);
 }
 
+/* ---------- a question with a few answers ---------- */
+let asking = null;
+function ask(title, text, answers) {
+  asking = answers; $('askT').textContent = title; $('askP').textContent = text;
+  $('askB').replaceChildren(...answers.map(a => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = a.label; if (a.main) b.className = 'main';
+    b.onclick = () => { hideAsk(); sync(); if (a.act) a.act(); }; return b;
+  }));
+  $('ask').hidden = false; sync(); $('askB').firstChild.focus();
+}
+function hideAsk() { asking = null; $('ask').hidden = true; }
+
 /* ---------- the phone's back gesture ----------
    H is what we have pushed to the browser history. Back removes the last one. */
 const H = []; let pend = false;
-const want = () => [cur > 0 && 'slide', mode !== 'tray' && mode].filter(Boolean);
+const want = () => [cur > 0 && 'slide', mode !== 'tray' && mode, asking && 'ask'].filter(Boolean);
 function sync() {
   if (pend) return;
   const w = want(); let k = 0;
@@ -100,7 +112,8 @@ addEventListener('hashchange', () => {
   const at = h ? H.lastIndexOf(h) : -1;
   if (h && at < 0) { pend = true; history.back(); return; }
   H.length = at + 1;
-  const m = H.find(x => x !== 'slide') || 'tray', c = H.includes('slide') ? cur : 0;
+  if (asking && !H.includes('ask')) hideAsk();
+  const m = H.find(x => x !== 'slide' && x !== 'ask') || 'tray', c = H.includes('slide') ? cur : 0;
   if (c !== cur) turn(c, m); else { mode = m; draw(); }
 });
 function go(m) { mode = mode === m ? 'tray' : m; draw(); sync(); }
@@ -110,7 +123,7 @@ const slide = () => file.slides[cur - 1];
 const when = t => t ? new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'added from a file';
 /* show any byte as a visible character */
 const glyphs = b => { let s = ''; for (const x of b) s += String.fromCharCode(33 + x % 94); return s; };
-let wasOpen = false, settleT;
+let wasOpen = false, settleT, toTop = false;
 
 function showSlide() {
   const v = $('view'), s = slide(), ok = passwordOk(s.data, key());
@@ -277,7 +290,8 @@ function draw() {
   $('num').textContent = mode === 'tray' && past ? cur : '';
   $('now').hidden = !(mode === 'tray' && !past); $('view').hidden = !(mode === 'tray' && past);
   $('diff').hidden = mode !== 'compare'; $('files').hidden = mode !== 'files'; $('cipher').hidden = mode !== 'cipher';
-  if ($('now').value !== file.text) $('now').value = file.text;
+  if ($('now').value !== file.text) { $('now').value = file.text; if (toTop) { $('now').setSelectionRange(0, 0); $('now').scrollTop = 0; } }
+  toTop = false;
   const code = mode === 'tray'; $('hl').hidden = !code; $('hl').classList.toggle('small', past); $('foot').hidden = !code; if (past) $('pos').textContent = 'Read only'; $('gut').hidden = !code; $('gut').classList.toggle('small', past);
   $('wall').classList.toggle('past', past && code); $('app').classList.toggle('wide', mode === 'files' || mode === 'cipher'); $('app').classList.toggle('menu', mode === 'files');
   if (mode !== 'files') renaming = '';
@@ -296,7 +310,7 @@ function draw() {
   const busy = mode === 'files' || mode === 'cipher'; led();
   $('bPrev').disabled = busy || cur === 1 || !n; $('bNext').disabled = busy || !past;
   $('bDiff').setAttribute('aria-pressed', mode === 'compare');
-  label('bMain', past ? 'Restore' : 'Snap'); $('keys').classList.toggle('past', past);
+  label('bMain', past ? 'Restore' : 'Snap'); $('bMain').title = past ? 'Restore this slide' : 'Snap (Ctrl+S)'; $('keys').classList.toggle('past', past);
   $('bMain').disabled = busy || past && !passwordOk(slide().data, key());
   const tone = mode === 'compare' ? 'coal' : past && mode === 'tray' ? 'rust' : 'blue';
   document.documentElement.style.setProperty('--field', `var(--${tone})`);
@@ -331,20 +345,43 @@ async function snap(sure) {
   if (last && !passwordOk(last.data, pw) && sure !== true) {
     toast('This is not the password of your last slide.', 'Snap anyway', () => snap(true)); return;
   }
-  const f = file, slideData = encrypt(data, pw);
-  if (dir) { snapping = true; const ok = await writeSlide(f, slideData); snapping = false; if (!ok || f !== file) return; }
-  else { f.slides.push({ t: Date.now(), data: slideData }); save(); }
+  const f = file;
+  if (!await addSlide(f, encrypt(data, pw)) || f !== file) return;
   const n = f.slides.length;
   toast('Saved as slide ' + n, 'Add note', () => { if (f !== file) return; turn(n); setTimeout(() => $('note').focus(), 480); });
   turn(0, 'tray', 'snap');
 }
 
+async function addSlide(f, data) {
+  if (!dir) { f.slides.push({ t: Date.now(), data }); save(); return true; }
+  snapping = true; const ok = await writeSlide(f, data); snapping = false; return !!ok;
+}
+/* is what is in the file now kept in one of its slides? */
+function kept(f) {
+  const d = bytesNow(f), pw = key();
+  return !d.length || f.slides.some(s => passwordOk(s.data, pw) && sameBytes(decrypt(s.data, pw).slice(22), d));
+}
 function restore() {
-  const s = slide(); if (!passwordOk(s.data, key())) return;
-  const f = file, was = { text: f.text, crlf: f.crlf, raw: f.raw }, n = cur;
+  const s = slide(), f = file, n = cur; if (!s || !passwordOk(s.data, key())) return;
+  if (kept(f)) { putBack(f, n); return; }
+  ask(`Restore slide ${n}?`, `${f.name} has changes that are not in any slide yet. Restoring puts slide ${n} in their place.`, [
+    { label: 'Snap my changes first', main: true, act: () => snapThenRestore(f, n) },
+    { label: 'Restore anyway', act: () => putBack(f, n) },
+    { label: 'Cancel' }]);
+}
+async function snapThenRestore(f, n) {
+  const data = bytesNow(f);
+  if (data.length > MAX) { toast('This file is too big to snap (500 KB at most).'); return; }
+  if (!await addSlide(f, encrypt(data, key())) || f !== file) return;
+  putBack(f, n, `Snapped as slide ${f.slides.length}, restored slide ${n}`);
+}
+function putBack(f, n, said) {
+  const s = f.slides[n - 1]; if (!s || !passwordOk(s.data, key())) return;
+  const was = { text: f.text, crlf: f.crlf, raw: f.raw };
   const raw = decrypt(s.data, key()).slice(22), text = toText(raw);
-  Object.assign(f, { text: flat(text), crlf: allCrlf(text), raw, dirty: true, gone: false }); save(); turn(0);
-  toast('Restored slide ' + n, 'Undo', () => { Object.assign(f, was, { dirty: true }); save(); draw(); });
+  Object.assign(f, { text: flat(text), crlf: allCrlf(text), raw, dirty: true, gone: false }); save(); turn(0, 'tray', said && 'snap');
+  toTop = true;
+  toast(said || 'Restored slide ' + n, 'Undo', () => { Object.assign(f, was, { dirty: true }); save(); draw(); });
 }
 
 function openFile(f) { file = f; $('now').value = f.text; $('now').setSelectionRange(0, 0); $('now').scrollTop = 0; $('cAt').value = 0; turn(0); }
@@ -388,10 +425,10 @@ async function download(filename, blob) {
 }
 /* a folder mini_git.c can use as it is: hello.c next to snapshots/1_hello.c */
 function saveZip() {
-  const out = [], notes = {};
+  const out = [{ name: 'snapshots/' }], notes = {};       /* the folder is there even with no slides yet, as mini_git.c needs it */
   for (const f of files) {
     out.push({ name: f.name, data: bytesNow(f) });
-    f.slides.forEach((s, i) => { out.push({ name: `snapshots/${i + 1}_${f.name}`, data: s.data }); if (s.note) notes[`${i + 1}_${f.name}`] = s.note; });
+    f.slides.forEach((s, i) => { out.push({ name: `snapshots/${i + 1}_${f.name}`, data: s.data, t: s.t }); if (s.note) notes[`${i + 1}_${f.name}`] = s.note; });
   }
   if (Object.keys(notes).length) out.push({ name: 'snapshots/notes.json', data: enc.encode(JSON.stringify(notes, null, 2)) });
   return download('mini_git_files.zip', makeZip(out));
@@ -459,6 +496,11 @@ $('cPrev').onclick = () => stepBy(-1); $('cNext').onclick = () => stepBy(1);
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]); });
 addEventListener('keydown', e => {
+  if (asking) { if (e.key === 'Escape') { hideAsk(); sync(); } return; }
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {   /* Ctrl+S snaps */
+    e.preventDefault(); if (mode === 'files' || mode === 'cipher') return;
+    if (cur) turn(0); snap(); return;
+  }
   if (e.key === 'Escape' && mode !== 'tray') { go(mode); return; }
   if (/INPUT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
   const d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
@@ -466,13 +508,19 @@ addEventListener('keydown', e => {
   if (mode === 'cipher') stepBy(d); else if (mode !== 'files') d < 0 ? older() : newer();
 });
 let dragX = null;
-$('tray').onpointerdown = e => { if (e.target.closest('#toast') || mode === 'files' || mode === 'cipher') return; dragX = e.clientX; $('tray').setPointerCapture(e.pointerId); };
+$('tray').onpointerdown = e => { if (e.target.closest('#toast') || asking || mode === 'files' || mode === 'cipher') return; dragX = e.clientX; $('tray').setPointerCapture(e.pointerId); };
 $('tray').onpointermove = e => {
   if (dragX === null) return;
   const d = e.clientX - dragX;
   if (Math.abs(d) > 44) { dragX = e.clientX; d > 0 ? older() : newer(); }
 };
 $('tray').onpointerup = $('tray').onpointercancel = () => dragX = null;
+
+let bodyW = 0;
+new ResizeObserver(() => {
+  const w = $('body').clientWidth; if (w === bodyW || !file) return; bodyW = w;
+  if (mode === 'tray') cur ? showSlide() : repaint();
+}).observe($('body'));
 
 /* ---------- start ---------- */
 function example() {
@@ -492,6 +540,7 @@ const booted = (async () => {
   else { files = [example()]; $('key').value = 'demo'; }
   file = files[0]; ready = !fail; $('now').value = file.text; $('now').setSelectionRange(0, 0); draw(); if (!got && !fail) save();
   if (fail) toast('This browser is not letting the page save. Use Save backup.');
+  else if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   /* ask the browser not to clear it */
   if (canFolder && !fail) {                    /* the folder from last time */
     const h = await store.run('readonly', s => s.get('folder')).catch(() => null);
     if (h && !dir) {

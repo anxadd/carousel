@@ -27,21 +27,28 @@ function lineDiff(oldText, newText) {
   return out;
 }
 
-/* A plain, uncompressed zip. files = [{name, data:Uint8Array}] */
+/* A plain, uncompressed zip. files = [{name, data:Uint8Array, t}]; a name ending in / is a folder */
 function makeZip(files) {
   const enc = new TextEncoder(), parts = [], dir = [];
   const crc = d => { let c = -1; for (const x of d) { c ^= x; for (let k = 0; k < 8; k++) c = c >>> 1 ^ (c & 1 ? 0xEDB88320 : 0); } return ~c >>> 0; };
   const rec = (len, set) => { const u = new Uint8Array(len), v = new DataView(u.buffer); set(v); return u; };
+  const dos = t => {                           /* the time stamp zip files use, in local time */
+    const d = new Date(t || Date.now()), y = Math.max(1980, d.getFullYear());
+    return [d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1, (y - 1980) << 9 | (d.getMonth() + 1) << 5 | d.getDate()];
+  };
   let at = 0, dirLen = 0;
   for (const f of files) {
-    const name = enc.encode(f.name), sum = crc(f.data), n = f.data.length;
+    const name = enc.encode(f.name), data = f.data || new Uint8Array(0), sum = crc(data), n = data.length, [time, date] = dos(f.t);
     const common = (v, o) => {
-      v.setUint16(o, 20, true); v.setUint16(o + 2, 0x800, true); v.setUint16(o + 8, 0x21, true);
+      v.setUint16(o, 20, true); v.setUint16(o + 2, 0x800, true); v.setUint16(o + 6, time, true); v.setUint16(o + 8, date, true);
       v.setUint32(o + 10, sum, true); v.setUint32(o + 14, n, true); v.setUint32(o + 18, n, true); v.setUint16(o + 22, name.length, true);
     };
-    parts.push(rec(30, v => { v.setUint32(0, 0x04034b50, true); common(v, 4); }), name, f.data);
+    parts.push(rec(30, v => { v.setUint32(0, 0x04034b50, true); common(v, 4); }), name, data);
     const pos = at;
-    dir.push(rec(46, v => { v.setUint32(0, 0x02014b50, true); v.setUint16(4, 20, true); common(v, 6); v.setUint32(42, pos, true); }), name);
+    dir.push(rec(46, v => {
+      v.setUint32(0, 0x02014b50, true); v.setUint16(4, 20, true); common(v, 6);
+      if (f.name.endsWith('/')) v.setUint32(38, 0x10, true); v.setUint32(42, pos, true);
+    }), name);
     at += 30 + name.length + n; dirLen += 46 + name.length;
   }
   const end = rec(22, v => {

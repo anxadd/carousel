@@ -112,11 +112,19 @@ i.k{color:var(--k)}i.s{color:var(--s)}i.c{color:var(--c);font-style:italic}i.p{c
 #note:focus{border-color:#fff}#note::placeholder{color:#ffffff80;font-weight:500}
 #now{width:auto;right:0;height:100%;border:0;background:none;resize:none;outline:0;font-size:16px;color:transparent;caret-color:#fff;white-space:pre}
 @media(min-width:800px){#now,#view,#diff,#hl,#gut,#gut.small,#hl.small{font-size:15px}}
+@media(max-width:620px){#now,#hl,#gut{font-size:14px}}
+@supports(-webkit-touch-callout:none){@media(max-width:620px){#now,#hl,#gut{font-size:16px}}}  /* an iPhone zooms in on smaller text boxes */
 #now::placeholder{color:#c3cff0}
 #view{color:transparent}#view::selection{background:#ffffff40}
+/* on a phone, long lines wrap instead of running off the screen */
+#wall.wrap #now,#wall.wrap #view.num{white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;overflow-x:hidden}
+#wall.wrap #hl>div{width:auto}
+#wall.wrap #hl pre{white-space:pre-wrap;overflow-wrap:break-word;word-break:normal}
+#wall.wrap #hl pre>div{min-height:calc(var(--lh)*1em)}
 #view.locked{padding-left:20px;white-space:pre-wrap;word-break:break-all;color:#ff9d6e;text-shadow:0 0 16px #ff7a3a80;overflow:hidden}
 #diff{padding-inline:0}#diff div{padding-inline:20px;white-space:pre;min-height:calc(var(--lh)*1em);width:max-content;min-width:100%;color:#b9b7b1}
 #diff .add{background:linear-gradient(90deg,#48d58a 0 4px,#134228 4px);color:#c9ffdf}#diff .del{background:linear-gradient(90deg,#ff6b4d 0 4px,#4a160d 4px);color:#ffd8cd}
+@media(max-width:620px){#diff{overflow-x:hidden}#diff div{white-space:pre-wrap;overflow-wrap:anywhere;width:auto;padding-left:calc(20px + 2ch);text-indent:-2ch}}
 .pane{position:absolute;inset:0;overflow:auto;padding:4px 20px 16px;overscroll-behavior:contain}
 .step button{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;font-weight:600;font-size:15px;cursor:pointer;border-radius:22px;box-shadow:inset 0 0 0 1.5px #ffffff80;white-space:nowrap}
 .step button:hover{background:#fff;color:#12307a}
@@ -170,7 +178,14 @@ i.k{color:var(--k)}i.s{color:var(--s)}i.c{color:var(--c);font-style:italic}i.p{c
 .step{grid-column:1/-1;display:flex;align-items:center;gap:12px}
 .step input{flex:1;accent-color:var(--red);height:44px}
 @media(min-width:621px) and (max-height:860px){#math{line-height:1.3}#math dt{margin-top:5px}#math dd b{font-size:17px}#strip span{padding:6px 0}#strip{min-height:56px!important}#cipher{gap:4px 44px!important}}
-@media(max-width:620px){#cipher{grid-template-columns:112px minmax(0,1fr);grid-template-rows:auto auto auto;gap:8px 14px}.step{order:-2;gap:8px}.step button{padding:0 13px}#cPlay{min-width:66px}#strip{order:-1}#math{font-size:12.5px}#math dt{margin-top:4px}#math dd b{font-size:15px}#strip{min-height:54px}#strip span{padding:6px 0}}
+@media(max-width:620px){#cipher{grid-template-columns:112px minmax(0,1fr);grid-template-rows:auto auto auto;gap:8px 14px}.step{order:-2;gap:6px 8px;flex-wrap:wrap}.step button{flex:1 1 0;justify-content:center;padding:0 13px}.step input{order:1;flex:1 1 100%;height:32px}#cPlay{min-width:66px}#dial{min-height:120px}#strip{order:-1}#math{font-size:12.5px}#math dt{margin-top:4px}#math dd b{font-size:15px}#strip{min-height:54px}#strip span{padding:6px 0}}
+@media(max-height:520px) and (max-width:899px){
+#cipher{grid-template-columns:100px minmax(0,1fr);grid-template-rows:auto auto auto;grid-template-areas:"step step" "dial strip" "dial math";gap:6px 18px!important;padding-top:0}
+.step{grid-area:step;gap:8px}.step button{min-height:38px}#cPlay{min-width:72px}.step input{height:38px}
+#strip{grid-area:strip;min-height:44px!important}#strip span{padding:4px 0!important}
+#dial{grid-area:dial;min-height:0;height:100px;align-self:center}
+#math{grid-area:math;display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:2px 12px;font-size:12.5px;line-height:1.3!important;align-self:start}
+#math dt{margin:0!important;font-size:12.5px;line-height:1.3;align-self:baseline}#math dd{align-self:baseline}#math dd:last-child{grid-column:2/-1}#math dd b{font-size:14px!important}}
 @media(max-width:380px){#cipher{grid-template-columns:88px minmax(0,1fr);gap:6px 12px}#math{font-size:12px;line-height:1.35}#math dt{font-size:13px;margin-top:3px}}
 </style>
 <main id="wall">
@@ -253,16 +268,31 @@ header,#wall{grid-column:1/-1}#tray{grid-area:3/2}#deck{display:contents}#pw{gri
 @media(max-width:899px){#app{grid-template-rows:auto minmax(0,1fr) clamp(110px,19.5vh,190px) auto}#wall{--edge:15px;--lh:1.6}#cap{min-height:48px;padding:3px 14px 3px 12px;gap:4px 12px}#num{height:36px;font-size:28px}#foot{padding:4px 16px 1px;font-size:13px}#what{gap:0 10px}#note{flex-basis:100%;height:26px;font-size:16px}#wall.past #where,#wall.past #stat{font-size:13px}}
 @media(max-width:480px){#keys{padding:0 8px;gap:5px}#keys button:not(#bMain){font-size:12.5px;font-stretch:84%}}
 @media(max-height:700px) and (max-width:899px){#foot{display:none}#app{grid-template-rows:auto minmax(0,1fr) 104px auto}header{height:54px}#keys{height:102px}#pw{height:50px}#deck{gap:8px}}
-@media(max-height:520px) and (max-width:899px){#app{grid-template-rows:auto minmax(0,1fr) 0 auto}header{height:46px}#deck{grid-template-columns:1fr 1.7fr;align-items:center}#keys{height:84px}#keys button{height:60px}#keys #bMain{width:58px;height:58px;font-size:13px}#keys #bMain::before{inset:-9px}#keys #bMain svg{display:none!important}}
+@media(max-height:520px) and (max-width:899px){#app{grid-template-rows:auto minmax(0,1fr) 0 auto}header{height:46px}#deck{grid-template-columns:1fr 1.7fr;align-items:center}#keys{height:84px}#keys button{height:60px}#keys #bMain{width:58px;height:58px;font-size:13px}#keys #bMain::before{inset:-9px}#keys #bMain svg{display:none!important}#keys.past #bMain{font-size:11.5px}}
 </style>
+<style>
+#ask{position:fixed;inset:0;z-index:9;display:grid;place-items:center;padding:14px;background:#0009;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);animation:fade .16s ease-out}
+@keyframes fade{from{opacity:0}}
+#ask>div{width:min(100%,420px);padding:22px 20px 18px;border-radius:16px;background:repeating-linear-gradient(90deg,#ffffff05 0 1px,#0000 1px 3px),linear-gradient(#34363b,#1b1c1f);box-shadow:inset 0 1px 0 #ffffff45,inset 0 0 0 1px #ffffff12,0 2px 0 #08090a,0 24px 50px #000;animation:pop2 .22s cubic-bezier(.2,1.3,.4,1)}
+@keyframes pop2{from{opacity:0;transform:translateY(14px) scale(.96)}}
+#askT{display:block;font-size:22px;font-weight:700;font-stretch:116%;line-height:1.2}
+#askP{margin:8px 0 18px;color:#ffffffc4;font-size:15px}
+#askB{display:grid;gap:8px}
+#askB button{min-height:48px;border-radius:24px;font-weight:600;box-shadow:inset 0 0 0 1.5px #ffffff80}
+#askB button:hover{background:#fff;color:#12307a}
+#askB button.main{background:var(--red);color:#1d0600;box-shadow:none;font-weight:700}#askB button.main:hover{background:#ff6a45;color:#1d0600}
+#askB button:last-child:not(.main){box-shadow:none;color:#ffffffb8}#askB button:last-child:not(.main):hover{background:#ffffff1c;color:#fff}
+</style>
+<div id="ask" role="dialog" aria-modal="true" aria-labelledby="askT" hidden><div><b id="askT"></b><p id="askP"></p><div id="askB"></div></div></div>
+
 <form id="deck" autocomplete="off">
   <div id="pw"><span id="led"></span><input id="key" type="password" maxlength="11" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Password" placeholder="Password"><button type="button" id="bShow">Show</button></div>
   <div id="keys">
-    <button type="button" id="bDiff"><svg class="i"><use href="#cmp"/></svg><span>Compare</span></button>
-    <button type="button" id="bPrev"><svg class="i"><use href="#left"/></svg><span>Older</span></button>
+    <button type="button" id="bDiff" title="Compare with now"><svg class="i"><use href="#cmp"/></svg><span>Compare</span></button>
+    <button type="button" id="bPrev" title="Older (←)"><svg class="i"><use href="#left"/></svg><span>Older</span></button>
     <button type="button" id="bMain"><svg class="i"><use href="#back"/></svg><span>Snap</span></button>
-    <button type="button" id="bNext"><svg class="i"><use href="#right"/></svg><span>Newer</span></button>
-    <button type="button" id="bCipher"><svg class="i"><use href="#cog"/></svg><span>Cipher</span></button>
+    <button type="button" id="bNext" title="Newer (→)"><svg class="i"><use href="#right"/></svg><span>Newer</span></button>
+    <button type="button" id="bCipher" title="See how the cipher scrambles each byte"><svg class="i"><use href="#cog"/></svg><span>Cipher</span></button>
   </div>
 </form>
 </div>

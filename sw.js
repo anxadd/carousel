@@ -1,6 +1,6 @@
 /* Keeps a copy of the app so it opens without internet.
    Online it always uses the newest version. */
-const NAME = 'carousel-6';
+const NAME = 'carousel-7';
 const FILES = ['./', 'index.html', 'cipher.js', 'tools.js', 'editor.js', 'folder.js', 'app.js', 'scene.js', 'three.min.js',
   'fonts/saira.woff2', 'fonts/jetbrains-mono.woff2', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 addEventListener('install', e => { skipWaiting(); e.waitUntil(caches.open(NAME).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))); });

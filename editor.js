@@ -8,22 +8,43 @@ const TOKENS = new RegExp([
 ].join('|'), 'gm'), KINDS = 'cspknf';
 const BIG = 60000;                                     /* past this, no colors */
 
-/* put text into an element, colored if it is C */
-function paint(el, text, name) {
-  if (text.length > BIG || !/\.(c|h|cc|cpp|hpp|ino)$/i.test(name)) { el.textContent = text; return; }
-  const out = document.createDocumentFragment(); let at = 0;
-  for (const m of text.matchAll(TOKENS)) {
-    const k = m.slice(1).findIndex(x => x !== undefined), e = document.createElement('i');
-    if (m.index > at) out.append(text.slice(at, m.index));
-    e.className = KINDS[k]; e.textContent = m[0]; out.append(e); at = m.index + m[0].length;
+/* put text into an element, colored if it is C. With rows, every line gets its own div,
+   so a line that wraps on a phone can be measured. */
+function paint(el, text, name, rows) {
+  const color = text.length <= BIG && /\.(c|h|cc|cpp|hpp|ino)$/i.test(name);
+  if (!rows && !color) { el.textContent = text; return; }
+  const out = document.createDocumentFragment(); let row = out;
+  if (rows) out.append(row = document.createElement('div'));
+  const add = (s, k) => {
+    const parts = rows ? s.split('\n') : [s];
+    parts.forEach((p, n) => {
+      if (n) out.append(row = document.createElement('div'));
+      if (!p) return;
+      if (k === undefined) { row.append(p); return; }
+      const e = document.createElement('i'); e.className = KINDS[k]; e.textContent = p; row.append(e);
+    });
+  };
+  let at = 0;
+  if (color) for (const m of text.matchAll(TOKENS)) {
+    if (m.index > at) add(text.slice(at, m.index));
+    add(m[0], m.slice(1).findIndex(x => x !== undefined)); at = m.index + m[0].length;
   }
-  out.append(text.slice(at)); el.replaceChildren(out);
+  add(text.slice(at)); el.replaceChildren(out);
 }
-let gutN = 0;
+/* On a phone long lines wrap. rowAt[i] is the screen row where line i starts (null: one row each). */
+let rowAt = null;
+const narrow = matchMedia('(max-width:620px)');
+function measure(pre) {
+  const lh = parseFloat(getComputedStyle(pre).lineHeight) || 1, at = [0];
+  for (const d of pre.children) at.push(at[at.length - 1] + Math.max(1, Math.round(d.offsetHeight / lh)));
+  rowAt = at;
+}
+const rowOf = i => rowAt ? rowAt[Math.min(i, rowAt.length - 1)] : i;
+let gutN = '';
 function gutter(text) {
   let n = 1; for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) n++;
-  if (n === gutN) return; gutN = n;
-  $('gut').querySelector('pre').textContent = Array.from({ length: n }, (_, i) => i + 1).join('\n');
+  const k = rowAt ? rowAt.join() : n; if (k === gutN) return; gutN = k;
+  $('gut').querySelector('pre').textContent = Array.from({ length: n }, (_, i) => (i + 1) + '\n'.repeat(rowOf(i + 1) - rowOf(i) - 1)).join('\n');
   $('body').style.setProperty('--digits', Math.max(2, String(n).length));
 }
 function scrolled() {
@@ -43,7 +64,7 @@ function guides(text) {
   for (let d = 1; d <= Math.max(0, ...deep) && d < 12; d++)
     for (let i = 0; i < deep.length; i++) if (deep[i] >= d) {
       let k = i; while (k < deep.length && deep[k] >= d) k++;
-      const b = document.createElement('b'); b.style.cssText = `left:${(d - 1) * 4}ch;top:calc(6px + var(--lh)*${i}em);height:calc(var(--lh)*${k - i}em)`; out.push(b); i = k;
+      const b = document.createElement('b'); b.style.cssText = `left:${(d - 1) * 4}ch;top:calc(6px + var(--lh)*${rowOf(i)}em);height:calc(var(--lh)*${rowOf(k) - rowOf(i)}em)`; out.push(b); i = k;
     }
   box.replaceChildren(...out);
 }
@@ -51,7 +72,8 @@ function guides(text) {
 function caret() {
   const t = $('now'), on = !t.hidden; $('at').hidden = $('gutAt').hidden = !on; if (!on) return;
   const before = t.value.slice(0, t.selectionDirection === 'backward' ? t.selectionStart : t.selectionEnd).split('\n'), n = before.length;
-  $('at').style.top = $('gutAt').style.top = `calc(6px + var(--lh)*${n - 1}em)`; $('gutAt').textContent = n;
+  $('at').style.top = $('gutAt').style.top = `calc(6px + var(--lh)*${rowOf(n - 1)}em)`; $('gutAt').textContent = n;
+  $('at').style.height = `calc(var(--lh)*${rowOf(n) - rowOf(n - 1)}em)`;
   $('pos').textContent = `Line ${n}, column ${before[n - 1].length + 1}`;
 }
 document.addEventListener('selectionchange', () => { if (document.activeElement === $('now')) caret(); });
@@ -59,8 +81,13 @@ document.addEventListener('selectionchange', () => { if (document.activeElement 
 function show(text) {
   const big = text.length > BIG;
   $('now').classList.toggle('plain', big); $('view').classList.toggle('plain', big);
-  paint($('hl').querySelector('pre'), big ? '' : text + '\n', file.name); guides(big ? '' : text); gutter(text); caret(); scrolled();
-  $('size').textContent = `${text.split('\n').length} lines, ${enc.encode(text).length.toLocaleString()} bytes`;
+  const pre = $('hl').querySelector('pre'), wrap = narrow.matches && !big, box = $('now').hidden ? $('view') : $('now');
+  $('wall').classList.toggle('wrap', wrap);
+  if (wrap) { pre.style.width = box.clientWidth + 'px'; paint(pre, text, file.name, true); measure(pre); }
+  else { pre.style.width = ''; rowAt = null; paint(pre, big ? '' : text + '\n', file.name); }
+  guides(big ? '' : text); gutter(text); caret(); scrolled();
+  const lines = text.split('\n').length, bytes = enc.encode(text).length;
+  $('size').textContent = `${lines.toLocaleString()} ${lines === 1 ? 'line' : 'lines'}, ${bytes.toLocaleString()} ${bytes === 1 ? 'byte' : 'bytes'}`;
 }
 const repaint = () => show($('now').value);
 
