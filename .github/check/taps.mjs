@@ -8,6 +8,7 @@ const ready = async (p) => { await p.waitForFunction(() => typeof file !== 'unde
 // On purpose: a text field you tap gets the keyboard; the file name box opens for typing when you tap the name
 const allow = (c, type, what) => {
   if (type === 'focus' && /#(rename|fNote|key|now)/.test(what) && /rename|note|name|\.c|New|Note|key|Password/i.test(c.label + what)) return 'tapping a name or note opens it for typing';
+  if (type === 'flash' && /#view/.test(what) && /Older|Newer/.test(c.label)) return 'the tray turns with the lamp off, then the slide is drawn again';
   return null;
 };
 
